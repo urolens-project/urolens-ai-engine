@@ -1,10 +1,10 @@
 """
 inference/preprocessing.py
 --------------------------
-Image validation and normalisation before YOLOv8 inference.
+Image validation and normalisation before YOLO11 inference.
 
 All functions in this module are called by infer() in urolens_ai/__init__.py
-before the image is passed to the YOLOv8 engine. No image should ever reach
+before the image is passed to the YOLO11 engine. No image should ever reach
 the model without passing through validate_image() and normalise() first.
 
 Public functions:
@@ -151,7 +151,7 @@ def validate_image(image_bytes: bytes) -> None:
 
 def normalise(image_bytes: bytes) -> np.ndarray:
     """
-    Convert validated image bytes to a normalised numpy array for YOLOv8.
+    Convert validated image bytes to a normalised numpy array for YOLO11.
 
     This function assumes validate_image() has already been called on the
     same bytes. Do not call normalise() on unvalidated bytes.
@@ -159,7 +159,7 @@ def normalise(image_bytes: bytes) -> np.ndarray:
     Steps performed:
         1. Strip EXIF metadata — patient privacy requirement
         2. Convert to RGB — drops alpha channel from PNG, ensures 3-channel array
-        3. Convert to numpy float32 array — YOLOv8 input format
+        3. Convert to numpy float32 array — YOLO11 input format
 
     Parameters
     ----------
@@ -170,12 +170,12 @@ def normalise(image_bytes: bytes) -> np.ndarray:
     -------
     np.ndarray
         A float32 numpy array of shape (H, W, 3).
-        Values are in the range [0, 255] — Ultralytics YOLOv8 handles
+        Values are in the range [0, 255] — Ultralytics YOLO11 handles
         internal normalisation to [0, 1]. Do NOT manually rescale.
 
     Notes
     -----
-    - The image is NOT resized. YOLOv8 handles resizing internally.
+    - The image is NOT resized. YOLO11 handles resizing internally.
       Pre-resizing changes particle sizes and degrades detection confidence.
     - EXIF stripping uses ImageOps.exif_transpose() to apply any orientation
       correction encoded in EXIF, then removes the EXIF data entirely.

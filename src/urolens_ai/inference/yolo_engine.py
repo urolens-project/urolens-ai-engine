@@ -1,9 +1,9 @@
 """
 inference/yolo_engine.py
 ------------------------
-YOLOv8 model wrapper for UroLens particle detection.
+YOLO11 model wrapper for UroLens particle detection.
 
-Provides the YOLOEngine class which loads YOLOv8 weights once and runs
+Provides the YOLOEngine class which loads YOLO11 weights once and runs
 inference on preprocessed microscopy images. A module-level singleton
 (get_engine()) ensures the model is loaded only once per process.
 
@@ -80,7 +80,7 @@ def load_class_thresholds(path: str) -> dict[str, float]:
 @dataclass
 class Detection:
     """
-    A single bounding box detection from YOLOv8.
+    A single bounding box detection from YOLO11.
 
     Attributes
     ----------
@@ -107,7 +107,7 @@ class Detection:
 
 class YOLOEngine:
     """
-    Wrapper around the Ultralytics YOLOv8 model.
+    Wrapper around the Ultralytics YOLO11 model.
 
     Loads model weights once on initialisation and exposes a run() method
     that returns a list of Detection objects for a given image array.
@@ -119,7 +119,7 @@ class YOLOEngine:
     Parameters
     ----------
     model_path : str
-        Path to the YOLOv8 weights file (.pt).
+        Path to the YOLO11 weights file (.pt).
     conf : float
         Confidence threshold passed to the model. Must be no higher than any
         per-class threshold, or those classes lose detections before filtering.
@@ -153,7 +153,7 @@ class YOLOEngine:
 
     def _load_model(self, path: str) -> YOLO:
         """
-        Load YOLOv8 weights from disk.
+        Load YOLO11 weights from disk.
 
         Raises
         ------
@@ -191,7 +191,7 @@ class YOLOEngine:
 
     def run(self, image: np.ndarray) -> list[Detection]:
         """
-        Run YOLOv8 inference on a preprocessed image array.
+        Run YOLO11 inference on a preprocessed image array.
 
         Parameters
         ----------
@@ -232,7 +232,7 @@ class YOLOEngine:
             )
             raise InferenceError(
                 code="INFERENCE_FAILED",
-                message=f"YOLOv8 inference failed: {exc}",
+                message=f"YOLO11 inference failed: {exc}",
             ) from exc
 
         elapsed_ms = (time.perf_counter() - start) * 1000

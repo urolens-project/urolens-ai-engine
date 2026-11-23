@@ -1,7 +1,7 @@
 """
 inference/postprocessing.py
 ---------------------------
-Maps raw YOLOv8 Detection objects to typed particle counts and confidence scores.
+Maps raw YOLO11 Detection objects to typed particle counts and confidence scores.
 
 Called by infer() after yolo_engine.run() returns a list of Detection objects.
 Aggregates detections by class name, filters by confidence threshold, and
