@@ -25,7 +25,7 @@ This document describes the design of the UroLens Smart Diagnosis rule engine â€
 
 ## 3. Particle-Condition Associations
 
-### 3.1 YOLOv8 Model Classes
+### 3.1 YOLO11 Model Classes
 
 The current MVP model detects 10 particle classes:
 

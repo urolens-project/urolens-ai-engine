@@ -8,7 +8,7 @@ Only two symbols are exported from this package:
     infer(image_bytes)                       -> InferenceResult
     generate_smart_diagnosis(classification) -> SmartDiagnosisOutput
 
-Everything else (preprocessing, YOLOv8 engine, rule files, scoring, evidence)
+Everything else (preprocessing, YOLO11 engine, rule files, scoring, evidence)
 is an implementation detail and must NOT be imported directly by the Mobile
 Developer's backend services.
 """
@@ -36,7 +36,7 @@ __all__ = ["infer", "generate_smart_diagnosis"]
 
 def infer(image_bytes: bytes) -> InferenceResult:
     """
-    Run YOLOv8 inference on a urine sediment microscopy image.
+    Run YOLO11 inference on a urine sediment microscopy image.
 
     Parameters
     ----------
@@ -75,7 +75,7 @@ def infer(image_bytes: bytes) -> InferenceResult:
     # which would otherwise label *something* on any photo
     check_input(image_array)
 
-    # Step 4 — Run YOLOv8 inference
+    # Step 4 — Run YOLO11 inference
     engine = get_engine()
 
     try:

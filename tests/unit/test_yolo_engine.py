@@ -3,7 +3,7 @@ tests/unit/test_yolo_engine.py
 ------------------------------
 Unit tests for urolens_ai.inference.yolo_engine.
 
-The real YOLOv8 model is never loaded in unit tests — the YOLO class is
+The real YOLO11 model is never loaded in unit tests — the YOLO class is
 mocked in every test. This keeps unit tests fast and GPU-free.
 
 Coverage target: ≥ 80% branch coverage on yolo_engine.py
