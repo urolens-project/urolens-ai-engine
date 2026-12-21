@@ -265,6 +265,37 @@ class TestYOLOEngineRun:
         assert sent[..., 0].max() == 0.0
         assert sent.flags["C_CONTIGUOUS"]
 
+    def test_defaults_forward_imgsz_1024_and_augment_false(self) -> None:
+        mock_model = MagicMock()
+        mock_model.predict.return_value = [_make_mock_result([], {})]
+        engine = _make_engine_with_mock_model(mock_model)
+
+        engine.run(np.zeros((2, 2, 3), dtype=np.float32))
+
+        kwargs = mock_model.predict.call_args.kwargs
+        assert kwargs["imgsz"] == 1024
+        assert kwargs["augment"] is False
+
+    def test_custom_imgsz_and_augment_forwarded(self) -> None:
+        mock_model = MagicMock()
+        mock_model.predict.return_value = [_make_mock_result([], {})]
+        with patch("urolens_ai.inference.yolo_engine.Path") as mock_path:
+            mock_path.return_value.exists.return_value = True
+            with patch("urolens_ai.inference.yolo_engine.YOLO", return_value=mock_model):
+                engine = YOLOEngine(
+                    model_path="fake/weights.pt",
+                    conf=0.35,
+                    iou=0.5,
+                    imgsz=640,
+                    augment=True,
+                )
+
+        engine.run(np.zeros((2, 2, 3), dtype=np.float32))
+
+        kwargs = mock_model.predict.call_args.kwargs
+        assert kwargs["imgsz"] == 640
+        assert kwargs["augment"] is True
+
 
 # ---------------------------------------------------------------------------
 # get_engine() singleton
