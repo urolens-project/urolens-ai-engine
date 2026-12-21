@@ -15,7 +15,7 @@ Public functions:
 from __future__ import annotations
 
 from urolens_ai.schemas.smart_diagnosis import EvidenceItem
-from urolens_ai.smart_diagnosis.rules.gout import MatchedParticle
+from urolens_ai.smart_diagnosis.rules.base import MatchedParticle
 from urolens_ai.utils.logging import get_logger
 
 logger = get_logger(__name__)

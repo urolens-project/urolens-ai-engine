@@ -253,3 +253,72 @@ This is a valid, expected output for a normal urinalysis.
 | Recommended Changes | Reduced weights and raised thresholds for Glomerulonephritis and Nephrolithiasis — these conditions cannot be reliably indicated from urine sediment alone. Gout thresholds and weights approved as-is. |
 | Sign-off Statement | Confirmed that the thresholds, weights, and particle-condition associations are clinically appropriate for a urinalysis decision-support context at the MVP stage, with the noted adjustments to GN and Nephrolithiasis. |
 | Reference | In-person consultation with Sir Wendell, May 25, 2026, MedTech Faculty Office |
+---
+
+## 10. Fuzzy Engine (pending MedTech review)
+
+Config v1.2 adds a fuzzy scoring path beside the signed-off crisp one. It is
+**active by default** (`engine: fuzzy` in `config.yaml`, tunable as we go), and
+`engine: crisp` remains available as a fallback. MedTech review of this section
+is still tracked below.
+
+### 10.1 How it scores
+
+1. **Membership.** Each particle is "elevated" to a degree from 0 to 1: 0 at its
+   `normal_range_max`, rising linearly to 1 at `full`, the count at which that
+   particle alone reached `high_min_score` under crisp scoring
+   (`full = normal_range_max + high_min_score / weight`).
+2. **Rules.** Each rule lists particles that must be elevated together; its
+   strength is the smallest of their degrees (fuzzy AND).
+3. **Degree.** The condition degree is `min(1, sum of rule strengths)`.
+4. **Level.** `degree <= low_max_degree` is LOW, `>= high_min_degree` is HIGH,
+   otherwise MODERATE. `low_max_degree = low_max_score / high_min_score`.
+
+`weighted_score` and the evidence list are still computed and reported exactly as
+before; the fuzzy path adds `degree` to each condition and sets `level` from it.
+
+### 10.2 Breakpoints (derived from the crisp thresholds)
+
+| Condition | Particle | start | full | Rules | low_max_degree |
+|---|---|---|---|---|---|
+| Gout | crystals | 5 | 55 | `[crystals]` | 0.04 |
+| GN | urinary_casts | 0 | 87.5 | `[casts]`, `[casts, erythrocytes]` | 0.086 |
+| GN | erythrocytes | 3 | 178 | | |
+| Nephrolithiasis | crystals | 5 | 121.67 | `[crystals]`, `[crystals, erythrocytes]` | 0.086 |
+| Nephrolithiasis | erythrocytes | 3 | 353 | | |
+
+For a single marker (crystals for gout, casts for GN) the fuzzy level equals the
+crisp level.
+
+### 10.3 Behaviour changes for review
+
+Erythrocytes appear only inside AND rules, so hematuria never raises GN or
+nephrolithiasis on its own, and its support is limited by the primary marker's
+degree. This replaces `high_requires`.
+
+| Counts per field | Crisp | Fuzzy (degree) |
+|---|---|---|
+| erythrocytes 25 | GN MODERATE | GN LOW (0.000) |
+| erythrocytes 359 | GN MODERATE, NL MODERATE | GN LOW, NL LOW (0.000) |
+| casts 1, erythrocytes 359 | GN **HIGH** | GN **LOW** (0.023) |
+| crystals 6, erythrocytes 359 | NL **HIGH** | NL **LOW** (0.017) |
+| casts 10, erythrocytes 30 | GN MODERATE | GN MODERATE (0.229) |
+| crystals 30 | gout MODERATE, NL MODERATE | gout MODERATE (0.500), NL MODERATE (0.214) |
+
+**Design decision — marker-limited hematuria support:** with a single cast (or
+crystals just above normal) and heavy hematuria, crisp scoring gives HIGH and
+fuzzy gives LOW. This is intended. The detector does not sub-type casts
+(`urinary-casts` covers hyaline, granular, cellular and RBC casts) or RBC
+morphology, and hyaline casts occur in healthy urine after exercise or
+dehydration. One unclassified cast plus hematuria is therefore not GN-specific;
+only an RBC cast would be. If cast sub-typing is added later, the rule can gate
+on marker *presence* (a steep ramp from 0 to 1 count) instead of marker *degree*.
+
+### 10.4 Review checklist
+
+| Item | Status |
+|---|---|
+| Hematuria alone stays LOW for GN and nephrolithiasis | Pending |
+| Marker-limited hematuria support (10.3 design decision) | Pending |
+| Breakpoints in 10.2 | Pending |
+| Enable `engine: fuzzy` | Pending |

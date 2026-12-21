@@ -12,6 +12,7 @@ Targets the three uncovered branches that bring coverage from 84% -> 90%+:
 from __future__ import annotations
 
 import pytest
+import yaml
 
 from urolens_ai.schemas.smart_diagnosis import ProbabilityLevel
 from urolens_ai.smart_diagnosis import rule_engine
@@ -68,14 +69,34 @@ class TestRuleEvaluationFailed:
 
 
 class TestErythrocytesAloneCannotReachHigh:
-    """Shipped config: hematuria alone must not produce HIGH for GN or nephrolithiasis."""
+    """Shipped fuzzy config and crisp fallback: hematuria alone must not produce HIGH."""
 
-    def test_erythrocytes_only_capped_at_moderate(self) -> None:
+    def test_erythrocytes_only_low_under_fuzzy_default(self) -> None:
         result = run_rule_engine({"erythrocytes": 359})
-        assert result.glomerulonephritis.level == ProbabilityLevel.MODERATE
-        assert result.nephrolithiasis.level == ProbabilityLevel.MODERATE
+        assert result.glomerulonephritis.level == ProbabilityLevel.LOW
+        assert result.nephrolithiasis.level == ProbabilityLevel.LOW
+        assert result.glomerulonephritis.degree == 0.0
+        assert result.nephrolithiasis.degree == 0.0
 
-    def test_markers_present_allow_high(self) -> None:
+    def test_low_markers_with_heavy_hematuria_stay_low_under_fuzzy_default(self) -> None:
         result = run_rule_engine({"erythrocytes": 359, "urinary_casts": 1, "crystals": 6})
-        assert result.glomerulonephritis.level == ProbabilityLevel.HIGH
-        assert result.nephrolithiasis.level == ProbabilityLevel.HIGH
+        assert result.glomerulonephritis.level == ProbabilityLevel.LOW
+        assert result.nephrolithiasis.level == ProbabilityLevel.LOW
+
+    def test_crisp_fallback_caps_hematuria_alone_and_allows_high_with_markers(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        shipped = Path(rule_engine.__file__).resolve().parent / "config.yaml"
+        config = yaml.safe_load(shipped.read_text(encoding="utf-8"))
+        config["engine"] = "crisp"
+        cfg_path = tmp_path / "config.yaml"
+        cfg_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        monkeypatch.setattr(rule_engine, "_CONFIG_PATH", str(cfg_path))
+
+        alone = run_rule_engine({"erythrocytes": 359})
+        assert alone.glomerulonephritis.level == ProbabilityLevel.MODERATE
+        assert alone.nephrolithiasis.level == ProbabilityLevel.MODERATE
+
+        with_markers = run_rule_engine({"erythrocytes": 359, "urinary_casts": 1, "crystals": 6})
+        assert with_markers.glomerulonephritis.level == ProbabilityLevel.HIGH
+        assert with_markers.nephrolithiasis.level == ProbabilityLevel.HIGH
