@@ -2,8 +2,8 @@
 
 Computer vision and rule-based decision support for urine sediment microscopy.
 The engine detects and counts ten particle classes in a microscope image with an
-Ultralytics **YOLO11s** detector, then applies a deterministic, literature-grounded
-rule engine to Medical Technologist-confirmed counts to estimate the likelihood of
+Ultralytics **YOLO11m** detector, then applies a deterministic, literature-grounded
+fuzzy rule engine to Medical Technologist-confirmed counts to estimate the likelihood of
 gout, glomerulonephritis and nephrolithiasis.
 
 > **Research prototype, not a medical device.** UroLens is an academic project. Its
@@ -18,9 +18,9 @@ gout, glomerulonephritis and nephrolithiasis.
 image bytes
    │
    ▼
-validation ──► input gate ──► YOLO11s detector ──► particle counts
+validation ──► input gate ──► YOLO11m detector ──► particle counts
 (format, size,  (is this a      (10 classes,          + boxes
- exposure)       urine slide?)   per-class thresholds)    │
+ exposure)       urine slide?)   1024px, per-class)       │
                                                            ▼
                                              Medical Technologist review
                                                            │  confirmed counts
@@ -35,9 +35,10 @@ validation ──► input gate ──► YOLO11s detector ──► particle co
   yeast.
 - **Conditions scored:** gout, glomerulonephritis, nephrolithiasis.
 - **Human in the loop:** the rule engine runs on counts a Medical Technologist has
-  reviewed, never on raw detections. Rules and thresholds live in
-  `src/urolens_ai/smart_diagnosis/config.yaml`; their design and literature basis
-  are in [`docs/rule_engine_design.md`](docs/rule_engine_design.md).
+  reviewed, never on raw detections. Fuzzy scoring is active by default
+  (`engine: fuzzy` in `src/urolens_ai/smart_diagnosis/config.yaml`, with
+  `engine: crisp` retained as a fallback); design and literature basis are in
+  [`docs/rule_engine_design.md`](docs/rule_engine_design.md).
 - **Privacy:** EXIF metadata (which can hold GPS and device serials) is stripped
   from every image before inference.
 
@@ -52,13 +53,21 @@ Detector evaluated on the leak-free test split of `UroLens-4-clean`
 |---|---|---|---|---|---|
 | Earlier model | Specimen-disjoint subset of the original split | 0.746 | 0.436 | 0.740 | 0.716 |
 | v2-clean | Rebuilt, leak-free | 0.807 | 0.522 | 0.796 | 0.735 |
-| **v5-neg (deployed)** | Rebuilt, leak-free | **0.809** | **0.523** | 0.782 | 0.745 |
+| v5-neg | Rebuilt, leak-free (640px, YOLO11s) | 0.809 | 0.523 | 0.782 | 0.745 |
+| **v6-hires-openurine (deployed)** | Rebuilt, leak-free (native-res, 1024px, YOLO11m) | **0.826** | **0.559** | **0.819** | 0.744 |
 
-Per-class mAP@50 for v5-neg: erythrocytes 0.948, epithelial cells 0.923,
-leukocytes 0.909, crystals 0.891, yeast 0.883, urinary casts 0.876, sperm cells
-0.769, *Trichomonas vaginalis* 0.746, mucus threads 0.583, bacteria 0.565.
-Bacteria and mucus threads are the known weak classes; bacteria counts are
-under-estimated by about 32% per image.
+Optional test-time augmentation (`INFERENCE_TTA=true`) reaches **0.8315** mAP@50
+and **0.564** mAP@50-95 (`231 ms/img` vs `100 ms/img` standard on an RTX 4060).
+
+Per-class mAP@50 for v6-hires-openurine: erythrocytes 0.956, epithelial cells
+0.929, urinary casts 0.912, leukocytes 0.907, crystals 0.879, yeast 0.862, sperm
+cells 0.834, *Trichomonas vaginalis* 0.781, bacteria 0.603, mucus threads 0.602.
+Bacteria and mucus threads remain the hardest classes; bacteria counts are
+under-estimated by about 28% per image on the test split (vs 32% in v5-neg).
+On the three rule-engine classes, count bias is -4.3% (crystals), +2.0%
+(erythrocytes) and +2.9% (urinary casts), with fuzzy diagnosis agreement of
+98.8% (gout, κ 0.82), 99.9% (glomerulonephritis, κ 0.75) and 99.4%
+(nephrolithiasis, κ 0.68).
 
 **Why the numbers dropped from earlier reports.** The original Roboflow export held
 duplicated, pre-augmented and mirrored copies of the same images across
@@ -80,7 +89,7 @@ Only the figures in the table above should be quoted.
 | Unidentified sources (about 4,900 images) | Detector, gate | n/a | Unknown |
 | UroLens merged corpus | Detector, gate | https://universe.roboflow.com/urolens/urolens | CC BY 4.0 |
 | COCO val2017 | Non-slide negatives for detector and gate | https://cocodataset.org | Annotations CC BY 4.0; images under their Flickr licences |
-| OpenUrine | Gate only (slide examples from another microscope) | https://github.com/alikarimi120/OpenUrine | Academic, non-commercial; citation required |
+| OpenUrine | Detector (train + SO4 cross-dataset test), gate | https://github.com/alikarimi120/OpenUrine | Academic, non-commercial; citation required |
 
 **Limitations.**
 
