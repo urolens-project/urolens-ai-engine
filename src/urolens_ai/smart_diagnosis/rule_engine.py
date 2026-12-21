@@ -25,6 +25,8 @@ from urolens_ai.schemas.smart_diagnosis import (
     SmartDiagnosisOutput,
 )
 from urolens_ai.smart_diagnosis.evidence import build_attribution
+from urolens_ai.smart_diagnosis.fuzzy import condition_degree
+from urolens_ai.smart_diagnosis.rules.base import ConditionRules
 from urolens_ai.smart_diagnosis.rules.glomerulonephritis import GlomerulonephritisRules
 from urolens_ai.smart_diagnosis.rules.gout import GoutRules
 from urolens_ai.smart_diagnosis.rules.nephrolithiasis import NephrolithiasisRules
@@ -37,6 +39,16 @@ logger = get_logger(__name__)
 _CONFIG_PATH: str = os.environ.get(
     "RULE_ENGINE_CONFIG_PATH",
     str(Path(__file__).resolve().parent / "config.yaml"),
+)
+
+# Scoring engines selectable with config.yaml `engine`.
+_ENGINES: tuple[str, ...] = ("crisp", "fuzzy")
+
+# One evaluator per condition, in output order.
+_RULES: tuple[type[ConditionRules], ...] = (
+    GoutRules,
+    GlomerulonephritisRules,
+    NephrolithiasisRules,
 )
 
 
@@ -95,102 +107,71 @@ def run_rule_engine(
         config = _load_config()
         conditions: dict[str, Any] = config["conditions"]
         display_names: dict[str, str] = config.get("display_names", {})
+        engine: str = config.get("engine", "crisp")
+        if engine not in _ENGINES:
+            raise RuleEngineError(
+                code="CONFIG_ERROR",
+                message=f"Unknown engine '{engine}' in config.yaml; expected one of {_ENGINES}.",
+            )
 
-        # Initialise rule evaluators
-        gout_rules = GoutRules(config=conditions["gout"])
-        gn_rules = GlomerulonephritisRules(config=conditions["glomerulonephritis"])
-        nephro_rules = NephrolithiasisRules(config=conditions["nephrolithiasis"])
+        scores: dict[str, ConditionScore] = {}
+        for rules_class in _RULES:
+            condition_config: dict[str, Any] = conditions[rules_class.condition]
+            result = rules_class(config=condition_config).evaluate(classification)
 
-        # Evaluate all three conditions
-        gout_result = gout_rules.evaluate(classification)
-        gn_result = gn_rules.evaluate(classification)
-        nephro_result = nephro_rules.evaluate(classification)
+            degree: float | None = None
+            if engine == "fuzzy":
+                fuzzy_config: dict[str, Any] = condition_config["fuzzy"]
+                fuzzy_degree = condition_degree(classification, fuzzy_config)
+                degree = fuzzy_degree
+                level = compute_level(
+                    fuzzy_degree,
+                    fuzzy_config["thresholds"]["low_max_degree"],
+                    fuzzy_config["thresholds"]["high_min_degree"],
+                )
+            else:
+                level = compute_level(
+                    result.weighted_score,
+                    condition_config["thresholds"]["low_max_score"],
+                    condition_config["thresholds"]["high_min_score"],
+                )
+                # HIGH requires each condition's primary marker, not erythrocytes alone
+                level = cap_without_marker(
+                    level,
+                    {p.name for p in result.matched_particles},
+                    condition_config.get("high_requires"),
+                )
 
-        # Compute probability levels
-        gout_level = compute_level(
-            gout_result.weighted_score,
-            conditions["gout"]["thresholds"]["low_max_score"],
-            conditions["gout"]["thresholds"]["high_min_score"],
-        )
-        gn_level = compute_level(
-            gn_result.weighted_score,
-            conditions["glomerulonephritis"]["thresholds"]["low_max_score"],
-            conditions["glomerulonephritis"]["thresholds"]["high_min_score"],
-        )
-        nephro_level = compute_level(
-            nephro_result.weighted_score,
-            conditions["nephrolithiasis"]["thresholds"]["low_max_score"],
-            conditions["nephrolithiasis"]["thresholds"]["high_min_score"],
-        )
+            scores[rules_class.condition] = ConditionScore(
+                condition=rules_class.condition,
+                level=level,
+                weighted_score=result.weighted_score,
+                degree=degree,
+                evidence=build_attribution(
+                    result.matched_particles,
+                    condition_config["evidence_min_count"],
+                    display_names,
+                ),
+            )
 
-        # HIGH requires each condition's primary marker, not erythrocytes alone
-        gn_level = cap_without_marker(
-            gn_level,
-            {p.name for p in gn_result.matched_particles},
-            conditions["glomerulonephritis"].get("high_requires"),
-        )
-        nephro_level = cap_without_marker(
-            nephro_level,
-            {p.name for p in nephro_result.matched_particles},
-            conditions["nephrolithiasis"].get("high_requires"),
-        )
-
-        # Build evidence attribution
-        gout_evidence = build_attribution(
-            gout_result.matched_particles,
-            conditions["gout"]["evidence_min_count"],
-            display_names,
-        )
-        gn_evidence = build_attribution(
-            gn_result.matched_particles,
-            conditions["glomerulonephritis"]["evidence_min_count"],
-            display_names,
-        )
-        nephro_evidence = build_attribution(
-            nephro_result.matched_particles,
-            conditions["nephrolithiasis"]["evidence_min_count"],
-            display_names,
-        )
-
-        # Determine no_significant_indicators
-        no_significant_indicators = (
-            gout_level == ProbabilityLevel.LOW
-            and gn_level == ProbabilityLevel.LOW
-            and nephro_level == ProbabilityLevel.LOW
-            and len(gout_evidence) == 0
-            and len(gn_evidence) == 0
-            and len(nephro_evidence) == 0
+        no_significant_indicators = all(
+            score.level == ProbabilityLevel.LOW and len(score.evidence) == 0
+            for score in scores.values()
         )
 
         logger.info(
             "smart_diagnosis_completed",
             extra={
-                "gout": gout_level.value,
-                "glomerulonephritis": gn_level.value,
-                "nephrolithiasis": nephro_level.value,
+                "engine": engine,
+                **{name: score.level.value for name, score in scores.items()},
                 "no_significant_indicators": no_significant_indicators,
             },
         )
 
         return SmartDiagnosisOutput(
-            gout=ConditionScore(
-                condition="gout",
-                level=gout_level,
-                weighted_score=gout_result.weighted_score,
-                evidence=gout_evidence,
-            ),
-            glomerulonephritis=ConditionScore(
-                condition="glomerulonephritis",
-                level=gn_level,
-                weighted_score=gn_result.weighted_score,
-                evidence=gn_evidence,
-            ),
-            nephrolithiasis=ConditionScore(
-                condition="nephrolithiasis",
-                level=nephro_level,
-                weighted_score=nephro_result.weighted_score,
-                evidence=nephro_evidence,
-            ),
+            gout=scores["gout"],
+            glomerulonephritis=scores["glomerulonephritis"],
+            nephrolithiasis=scores["nephrolithiasis"],
             no_significant_indicators=no_significant_indicators,
             engine_version=os.environ.get("MODEL_VERSION", "unknown"),
         )

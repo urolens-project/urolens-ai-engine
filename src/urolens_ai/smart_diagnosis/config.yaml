@@ -1,6 +1,7 @@
 # UroLens Smart Diagnosis Rule Engine Configuration
-# Version: 1.1
+# Version: 1.2
 # 1.1: added high_requires for GN and nephrolithiasis — PENDING MedTech re-review
+# 1.2: added fuzzy sections and switched default to engine: fuzzy (crisp fallback kept)
 # Status: DOMAIN EXPERT REVIEWED — Medical Technologist sign-off obtained
 #
 # Domain Expert Review:
@@ -29,6 +30,21 @@
 #
 # evidence_min_count:
 #   Minimum detected_count for a particle to appear in the evidence list.
+#
+# fuzzy (used only when engine: fuzzy):
+#   memberships: per particle, degree 0 at `start` (normal_range_max) rising
+#                linearly to 1 at `full` (the count at which that particle alone
+#                reaches high_min_score under crisp scoring).
+#   rules:       each rule lists particles that must be elevated together;
+#                its strength is the smallest of their degrees (AND). The
+#                condition degree is min(1, sum of rule strengths).
+#   thresholds:  degree <= low_max_degree -> LOW, >= high_min_degree -> HIGH.
+#                low_max_degree = low_max_score / high_min_score.
+#   Erythrocytes appear only together with the primary marker, so hematuria
+#   alone gives LOW. high_requires is not used by the fuzzy engine.
+
+# fuzzy: active by default (tunable as we go). crisp: weighted excess scoring fallback.
+engine: fuzzy
 
 conditions:
 
@@ -60,6 +76,15 @@ conditions:
       # Score >= 50.0 means crystals significantly elevated (e.g. 15+ detected).
 
     evidence_min_count: 2
+
+    fuzzy:
+      memberships:
+        crystals: {start: 5, full: 55}      # 5 + 50.0 / 1.0
+      rules:
+        - [crystals]
+      thresholds:
+        low_max_degree: 0.04                # 2.0 / 50.0
+        high_min_degree: 1.0
 
   # ---------------------------------------------------------------------------
   # GLOMERULONEPHRITIS (GN)
@@ -98,6 +123,17 @@ conditions:
     # v1.1: without casts, erythrocytes alone reached HIGH at 179+ per field.
 
     evidence_min_count: 1
+
+    fuzzy:
+      memberships:
+        urinary_casts: {start: 0, full: 87.5}   # 0 + 35.0 / 0.4
+        erythrocytes: {start: 3, full: 178}     # 3 + 35.0 / 0.2
+      rules:
+        - [urinary_casts]
+        - [urinary_casts, erythrocytes]         # hematuria supports casts, never alone
+      thresholds:
+        low_max_degree: 0.086                   # 3.0 / 35.0
+        high_min_degree: 1.0
 
   # ---------------------------------------------------------------------------
   # NEPHROLITHIASIS (KIDNEY STONES)
@@ -138,6 +174,17 @@ conditions:
     # v1.1: without crystals, erythrocytes alone reached HIGH at 354+ per field.
 
     evidence_min_count: 2
+
+    fuzzy:
+      memberships:
+        crystals: {start: 5, full: 121.67}      # 5 + 35.0 / 0.3
+        erythrocytes: {start: 3, full: 353}     # 3 + 35.0 / 0.1
+      rules:
+        - [crystals]
+        - [crystals, erythrocytes]              # hematuria supports crystals, never alone
+      thresholds:
+        low_max_degree: 0.086                   # 3.0 / 35.0
+        high_min_degree: 1.0
 
 # ---------------------------------------------------------------------------
 # Display names for evidence attribution UI

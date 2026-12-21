@@ -31,8 +31,10 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from urolens_ai import generate_smart_diagnosis
+from urolens_ai.smart_diagnosis import rule_engine
 from urolens_ai.schemas.smart_diagnosis import (
     ConditionScore,
     ProbabilityLevel,
@@ -455,12 +457,22 @@ class TestNephrolithiasisScoring:
         assert result.nephrolithiasis.weighted_score == pytest.approx(5.2, rel=1e-6) # type: ignore[union-attr]
         assert result.nephrolithiasis.level == ProbabilityLevel.MODERATE
 
-    def test_nephro_high_boundary_at_high_min(self) -> None:
+    def test_nephro_high_boundary_at_high_min(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
         """
-        high_min=35.0 is very hard to reach, by design.
+        Crisp fallback boundary: high_min=35.0 is very hard to reach, by design.
         crystals=120, erythrocytes=8:
           crystals: (120-5)*0.3=34.5, rbc: (8-3)*0.1=0.5 => 35.0 == high_min => HIGH (inclusive).
+        Under fuzzy default, config.yaml rounds full=121.67 so degree is 0.999972 (< 1.0).
         """
+        shipped = Path(rule_engine.__file__).resolve().parent / "config.yaml"
+        config = yaml.safe_load(shipped.read_text(encoding="utf-8"))
+        config["engine"] = "crisp"
+        cfg_path = tmp_path / "config.yaml"
+        cfg_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        monkeypatch.setattr(rule_engine, "_CONFIG_PATH", str(cfg_path))
+
         result = generate_smart_diagnosis({"crystals": 120, "erythrocytes": 8})
         assert result.nephrolithiasis.weighted_score == pytest.approx(35.0, rel=1e-6) # type: ignore[union-attr]
         assert result.nephrolithiasis.level == ProbabilityLevel.HIGH

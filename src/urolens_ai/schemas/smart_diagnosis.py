@@ -158,8 +158,9 @@ class ConditionScore(BaseModel):
     level: ProbabilityLevel = Field(
         ...,
         description=(
-            "Probability indicator derived from weighted_score against the "
-            "thresholds defined in config.yaml for this condition."
+            "Probability indicator derived from weighted_score (crisp engine) or "
+            "degree (fuzzy engine) against the thresholds defined in config.yaml "
+            "for this condition."
         ),
     )
     weighted_score: float = Field(
@@ -168,7 +169,18 @@ class ConditionScore(BaseModel):
         description=(
             "Sum of (excess_count * weight) across all particles that exceeded "
             "their normal_range_max. A score of 0.0 means no particle exceeded "
-            "its normal range. Used by compute_level() to determine ProbabilityLevel."
+            "its normal range. Used by compute_level() to determine ProbabilityLevel "
+            "when the crisp engine is active."
+        ),
+    )
+    degree: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Fuzzy condition degree from 0 (not indicated) to 1 (fully indicated). "
+            "Set only when config.yaml engine is 'fuzzy', where level is derived "
+            "from it; None under the crisp engine."
         ),
     )
     evidence: list[EvidenceItem] = Field(
